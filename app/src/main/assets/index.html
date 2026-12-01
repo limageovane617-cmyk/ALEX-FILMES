@@ -12,18 +12,18 @@ nav{display:flex;gap:8px;padding:12px 14px;overflow:auto}nav button{white-space:
 h2{font-size:18px;margin:18px 14px 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 14px 24px}
 .card{background:var(--panel);border-radius:14px;overflow:hidden}.poster{height:145px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;background:linear-gradient(145deg,#333d56,#111521);font-size:42px}
 .info{padding:11px}.title{font-weight:700;font-size:14px;line-height:1.3}.meta{font-size:12px;color:var(--muted);margin:6px 0 10px}.actions{display:flex;gap:6px}.actions button{flex:1;padding:9px 6px;font-size:12px}.fav{background:#30384b}
-.empty{padding:24px;color:var(--muted);text-align:center;grid-column:1/-1}
+.empty{padding:24px;color:var(--muted);text-align:center;grid-column:1/-1}.status{font-size:11px;color:#9bd6a5;margin:0 0 8px}
 #player{position:fixed;inset:0;background:#000;z-index:9;display:none;flex-direction:column}.playerbar{display:flex;align-items:center;justify-content:space-between;padding:12px;background:#111}
 #frame{border:0;width:100%;height:100%;background:#000}footer{padding:16px;color:#7f8798;font-size:11px;line-height:1.5;text-align:center}
 </style></head><body>
-<header><div class="brand">ALEX <span>FILMES</span></div><div class="sub">Clássicos gratuitos • Catálogo inicial</div>
+<header><div class="brand">ALEX <span>FILMES</span></div><div class="sub">Clássicos gratuitos • Filmes recentes disponíveis legalmente</div>
 <div class="search"><input id="q" placeholder="Buscar filme..." aria-label="Buscar filme"><button onclick="render()">Buscar</button></div></header>
-<nav><button class="active" onclick="setCat('Todos',this)">Todos</button><button onclick="setCat('Terror',this)">Terror</button><button onclick="setCat('Clássico',this)">Clássicos</button><button onclick="setCat('Curta',this)">Curtas</button><button onclick="setCat('Favoritos',this)">♥ Favoritos</button></nav>
-<h2 id="heading">Filmes para assistir</h2><main class="grid" id="grid"></main>
-<footer>Catálogo inicial com links de reprodução do Internet Archive. A disponibilidade e os direitos podem variar conforme o item e o país. O aplicativo não hospeda nem distribui os vídeos.</footer>
+<nav><button class="active" onclick="setCat('Todos',this)">Todos</button><button onclick="setCat('Terror',this)">Terror</button><button onclick="setCat('Clássico',this)">Clássicos</button><button onclick="setCat('Curta',this)">Curtas</button><button onclick="setCat('Recentes',this)">2015–2026</button><button onclick="setCat('Favoritos',this)">♥ Favoritos</button></nav>
+<h2 id="heading">Filmes para assistir</h2><main class="grid" id="grid"><div class="empty">Verificando links de filmes…</div></main>
+<footer>O catálogo pesquisa itens do Internet Archive e verifica se há arquivo de vídeo antes de mostrar o botão Assistir. A disponibilidade e os direitos variam por item e país. O app não hospeda nem distribui vídeos.</footer>
 <div id="player"><div class="playerbar"><strong id="playing">Assistindo</strong><button onclick="closePlayer()">Fechar ✕</button></div><iframe id="frame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>
 <script>
-const movies=[
+const classics=[
 {id:'NightOfTheLivingDead1968',title:'A Noite dos Mortos-Vivos',year:1968,genre:'Terror',emoji:'🧟'},
 {id:'TheGeneral1926',title:'O General',year:1926,genre:'Clássico',emoji:'🚂'},
 {id:'Charade_1963',title:'Charada',year:1963,genre:'Clássico',emoji:'🕵️'},
@@ -31,12 +31,16 @@ const movies=[
 {id:'His_Girl_Friday',title:'Jejum de Amor',year:1940,genre:'Clássico',emoji:'📰'},
 {id:'Nosferatu1922',title:'Nosferatu',year:1922,genre:'Terror',emoji:'🧛'}
 ];
-let category='Todos';
+let movies=[],category='Todos',checked=new Set(),checking=false;
+const videoExt=/\.(mp4|m4v|ogv|webm|mov|mpeg|mpg)(\?|$)/i;
+async function checkItem(m){if(checked.has(m.id))return m;try{const r=await fetch('https://archive.org/metadata/'+encodeURIComponent(m.id));if(!r.ok)throw 0;const d=await r.json();const files=(d.files||[]).filter(f=>f.name&&videoExt.test(f.name)&&!f.name.toLowerCase().includes('_thumb'));if(!files.length)throw 0;m.playable=true;m.file=files[0].name;m.title=m.title||d.metadata?.title||m.id;m.year=m.year||Number(String(d.metadata?.year||d.metadata?.date||'').slice(0,4))||0;m.genre=m.genre||'Filme';}catch(e){m.playable=false}checked.add(m.id);return m}
+async function loadCatalog(){checking=true;movies=[];render();const old=await Promise.all(classics.map(checkItem));movies=old.filter(m=>m.playable);await loadRecent();checking=false;render()}
+async function loadRecent(){try{const q='mediatype:movies AND year:[2015 TO 2026]';const url='https://archive.org/advancedsearch.php?q='+encodeURIComponent(q)+'&fl[]=identifier&fl[]=title&fl[]=year&fl[]=date&fl[]=subject&rows=80&page=1&sort[]=year+desc&output=json';const r=await fetch(url);if(!r.ok)return;const data=await r.json();const rows=data.response?.docs||[];const recent=rows.map(x=>({id:x.identifier,title:Array.isArray(x.title)?x.title[0]:x.title,year:Number(x.year||String(x.date||'').slice(0,4)),genre:Array.isArray(x.subject)?String(x.subject[0]||'Filme'):'Filme',emoji:'🎬'})).filter(x=>x.id&&x.year>=2015&&x.year<=2026);for(let i=0;i<recent.length;i+=8){const batch=await Promise.all(recent.slice(i,i+8).map(checkItem));movies.push(...batch.filter(m=>m.playable&&!movies.some(x=>x.id===m.id)))} }catch(e){console.warn('Catálogo recente indisponível',e)}}
 function setCat(c,b){category=c;document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');render()}
 function favs(){try{return JSON.parse(localStorage.getItem('alex_favs')||'[]')}catch(e){return []}}
 function toggleFav(id){let f=favs();f=f.includes(id)?f.filter(x=>x!==id):[...f,id];localStorage.setItem('alex_favs',JSON.stringify(f));render()}
-function render(){const q=document.getElementById('q').value.toLowerCase().trim(),f=favs();let list=movies.filter(m=>(m.title.toLowerCase().includes(q)||m.genre.toLowerCase().includes(q))&&(category==='Todos'||(category==='Favoritos'?f.includes(m.id):m.genre===category)));document.getElementById('heading').textContent=category==='Favoritos'?'Meus favoritos':'Filmes para assistir';const grid=document.getElementById('grid');grid.innerHTML='';if(!list.length){grid.innerHTML='<div class="empty">Nenhum filme encontrado nesta seleção.</div>';return}list.forEach(m=>{const c=document.createElement('article');c.className='card';c.innerHTML='<div class="poster">'+m.emoji+'</div><div class="info"><div class="title">'+m.title+'</div><div class="meta">'+m.year+' • '+m.genre+'</div><div class="actions"><button onclick="play(\''+m.id+'\',\''+m.title.replace(/'/g,'')+'\')">▶ Assistir</button><button class="fav" onclick="toggleFav(\''+m.id+'\')">'+(f.includes(m.id)?'♥':'♡')+'</button></div></div>';grid.appendChild(c)})}
+function render(){const q=document.getElementById('q').value.toLowerCase().trim(),f=favs();let list=movies.filter(m=>(m.title.toLowerCase().includes(q)||String(m.genre).toLowerCase().includes(q))&&(category==='Todos'||(category==='Favoritos'?f.includes(m.id):category==='Recentes'?m.year>=2015&&m.year<=2026:m.genre===category)));document.getElementById('heading').textContent=category==='Favoritos'?'Meus favoritos':category==='Recentes'?'Filmes de 2015 a 2026':'Filmes para assistir';const grid=document.getElementById('grid');grid.innerHTML='';if(!list.length){grid.innerHTML='<div class="empty">'+(checking?'Verificando filmes e links…':'Nenhum filme disponível nesta seleção no momento.')+'</div>';return}list.forEach(m=>{const c=document.createElement('article');c.className='card';const safeTitle=String(m.title).replace(/[<>&"]/g,'');c.innerHTML='<div class="poster">'+(m.emoji||'🎬')+'</div><div class="info"><div class="title"></div><div class="meta"></div><div class="status">✓ Vídeo encontrado</div><div class="actions"><button>▶ Assistir</button><button class="fav">'+(f.includes(m.id)?'♥':'♡')+'</button></div></div>';c.querySelector('.title').textContent=safeTitle;c.querySelector('.meta').textContent=(m.year||'Ano não informado')+' • '+m.genre;c.querySelector('.actions button').onclick=()=>play(m.id,safeTitle);c.querySelector('.fav').onclick=()=>toggleFav(m.id);grid.appendChild(c)})}
 function play(id,title){document.getElementById('playing').textContent=title;document.getElementById('frame').src='https://archive.org/embed/'+encodeURIComponent(id);document.getElementById('player').style.display='flex'}
 function closePlayer(){document.getElementById('frame').src='';document.getElementById('player').style.display='none'}
-document.getElementById('q').addEventListener('input',render);render();
+document.getElementById('q').addEventListener('input',render);loadCatalog();
 </script></body></html>
