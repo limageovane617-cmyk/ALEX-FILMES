@@ -2,7 +2,7 @@ name: Build ALEX FILMES APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/catalogo-visual-streaming]
 jobs:
   build:
     runs-on: ubuntu-latest
